@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MIND GUESS — Akinator Character Guessing Game</title>
+  <title>MIND GUESS — Probabilistic Character Oracle</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
+  <canvas class="starfield-canvas" id="starfieldCanvas" aria-hidden="true"></canvas>
   <div class="ambient-bg" aria-hidden="true">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -15,31 +16,37 @@
 
   <main class="app-shell">
     <header class="top-bar">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">🔮</span>
+      <div class="brand" id="brandHome" role="button" tabindex="0" title="Return to Welcome">
+        <span class="brand-glyph" aria-hidden="true">✦</span>
         <span class="brand-name">MIND GUESS</span>
+        <span class="brand-tag">AI ORACLE</span>
       </div>
-      <div class="dataset-pill">
-        <span>{{ summary.total_characters }} Characters</span>
-        <span class="dot">•</span>
-        <span>{{ summary.attribute_columns|length }} Attributes</span>
+      <div class="hud-pills">
+        <div class="dataset-pill" id="activeDatasetPill">
+          <span class="pulse-dot"></span>
+          <span id="hudDatasetLabel">{{ summary.name }}</span>
+          <span class="dot">•</span>
+          <span id="hudCharCount">{{ summary.total_characters }} Characters</span>
+        </div>
       </div>
     </header>
 
     <section class="stage-card" id="stageCard">
       <!-- WELCOME SCREEN -->
-      <div class="screen active" id="screenWelcome">
+      <div class="screen" id="screenWelcome">
         <div class="oracle-emblem" aria-hidden="true">
-          <div class="oracle-ring"></div>
+          <div class="oracle-ring outer"></div>
+          <div class="oracle-ring inner"></div>
           <div class="oracle-core">
-            <svg viewBox="0 0 64 64" width="56" height="56" fill="none">
-              <circle cx="32" cy="30" r="18" stroke="url(#goldGrad)" stroke-width="2.5" />
-              <path d="M22 28c2-5 7-8 12-7 4 .7 7 3.7 8 7.5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.85" />
-              <path d="M20 50h24M25 46h14" stroke="url(#goldGrad)" stroke-width="2.5" stroke-linecap="round" />
-              <circle cx="32" cy="30" r="4" fill="url(#goldGrad)" />
+            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+              <circle cx="32" cy="30" r="18" stroke="url(#goldGrad)" stroke-width="2.4" />
+              <path d="M22 28c2-5 7-8 12-7 4 .7 7 3.7 8 7.5" stroke="#e0e7ff" stroke-width="2" stroke-linecap="round" opacity="0.9" />
+              <path d="M20 50h24M25 46h14" stroke="url(#goldGrad)" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="32" cy="30" r="4.5" fill="url(#goldGrad)" />
               <defs>
                 <linearGradient id="goldGrad" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#FDE68A" />
+                  <stop stop-color="#67E8F9" />
+                  <stop offset="0.5" stop-color="#A78BFA" />
                   <stop offset="1" stop-color="#F59E0B" />
                 </linearGradient>
               </defs>
@@ -47,34 +54,69 @@
           </div>
         </div>
 
-        <p class="eyebrow">WELCOME TO</p>
+        <p class="eyebrow">BAYESIAN NEURAL ORACLE</p>
         <h1 class="hero-title">MIND GUESS</h1>
         <p class="hero-subtitle">
-          Think of any character from the database. Answer a few quick Yes or No questions,
-          and watch the oracle narrow down your mind!
+          Pick a realm from the Excel knowledge base, think of any character, and challenge the
+          probabilistic engine to read your mind.
         </p>
 
-        <div class="feature-chips">
-          <span class="chip">Smart Entropy Selection</span>
-          <span class="chip">Dynamic Elimination</span>
-          <span class="chip">Excel Powered</span>
+        <div class="realm-section">
+          <div class="realm-header">
+            <span>Select Dataset Realm</span>
+            <span class="realm-count">{{ datasets|length }} Datasets Available</span>
+          </div>
+          <div class="realm-grid" id="realmGrid">
+            {% for ds in datasets %}
+            <button
+              type="button"
+              class="realm-card {% if loop.first %}selected{% endif %}"
+              data-dataset="{{ ds.name }}"
+              data-chars="{{ ds.total_characters }}"
+            >
+              <div class="realm-top">
+                <span class="realm-title">{{ ds.name }}</span>
+                <span class="realm-badge">{{ ds.total_characters }}</span>
+              </div>
+              <div class="realm-meta">{{ ds.attribute_columns|length }} attributes • {{ ds.total_questions }} probes</div>
+              <div class="realm-samples">{{ ds.sample_characters[:3]|join(" · ") }}</div>
+            </button>
+            {% endfor %}
+          </div>
         </div>
 
         <button type="button" class="btn btn-primary btn-lg" id="btnStart">
-          <span>Start Game</span>
+          <span>Start Mind Read</span>
           <span class="btn-arrow">→</span>
         </button>
       </div>
 
       <!-- QUESTION SCREEN -->
       <div class="screen" id="screenQuestion" hidden>
-        <div class="progress-block">
-          <div class="progress-meta">
-            <span class="q-badge" id="qNumberBadge">Question 1</span>
-            <span class="remaining-badge" id="remainingBadge">30 possibilities</span>
+        <div class="telemetry-row">
+          <div class="confidence-gauge" aria-label="Oracle confidence">
+            <svg class="gauge-svg" viewBox="0 0 64 64">
+              <circle class="gauge-bg" cx="32" cy="32" r="27" />
+              <circle class="gauge-arc" id="gaugeArc" cx="32" cy="32" r="27" />
+            </svg>
+            <div class="gauge-label">
+              <span class="gauge-pct" id="confidencePct">0%</span>
+              <span class="gauge-sub">SYNC</span>
+            </div>
           </div>
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
-            <div class="progress-fill" id="progressFill"></div>
+
+          <div class="telemetry-info">
+            <div class="progress-meta">
+              <span class="q-badge" id="qNumberBadge">Question 1</span>
+              <span class="remaining-badge" id="remainingBadge">135 prime suspects</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="thought-stream" id="thoughtStream">
+              <span class="thought-dot"></span>
+              <span id="reasoningText">Evaluating probability space...</span>
+            </div>
           </div>
         </div>
 
@@ -83,36 +125,57 @@
           <h2 class="question-text" id="questionText">Is your character Human?</h2>
         </div>
 
-        <div class="answer-actions">
-          <button type="button" class="btn btn-yes" id="btnYes">
-            <span class="key-hint">Y</span>
-            <span>YES</span>
-          </button>
-          <button type="button" class="btn btn-no" id="btnNo">
-            <span class="key-hint">N</span>
-            <span>NO</span>
-          </button>
+        <div class="answer-matrix">
+          <div class="primary-answers">
+            <button type="button" class="btn btn-yes" id="btnYes">
+              <span class="key-hint">1 / Y</span>
+              <span>YES</span>
+            </button>
+            <button type="button" class="btn btn-no" id="btnNo">
+              <span class="key-hint">5 / N</span>
+              <span>NO</span>
+            </button>
+          </div>
+          <div class="nuance-answers">
+            <button type="button" class="btn btn-prob-yes" id="btnProbYes">
+              <span class="key-hint">2</span>
+              <span>Probably Yes</span>
+            </button>
+            <button type="button" class="btn btn-unknown" id="btnUnknown">
+              <span class="key-hint">3</span>
+              <span>Don't Know</span>
+            </button>
+            <button type="button" class="btn btn-prob-no" id="btnProbNo">
+              <span class="key-hint">4</span>
+              <span>Probably No</span>
+            </button>
+          </div>
         </div>
 
         <div class="utility-row">
           <button type="button" class="btn-ghost" id="btnUndoQuestion" disabled>← Undo</button>
-          <button type="button" class="btn-ghost" id="btnRestartFromQ">Restart</button>
+          <button type="button" class="btn-ghost" id="btnRestartFromQ">↻ Restart</button>
+          <button type="button" class="btn-ghost" id="btnSwitchRealm">⇄ Change Realm</button>
         </div>
       </div>
 
       <!-- PREDICTION SCREEN -->
       <div class="screen" id="screenGuess" hidden>
-        <div class="guess-banner">🎯 I GUESSED IT!</div>
-        <p class="guess-label">Your character is:</p>
+        <div class="guess-header-pills">
+          <span class="guess-banner">🎯 TARGET LOCKED</span>
+          <span class="confidence-chip" id="guessConfidenceChip">95% Confidence</span>
+        </div>
+
+        <p class="guess-label">I am reading your mind... Your character is:</p>
         <h2 class="guess-name" id="guessName">Pikachu</h2>
         <p class="similar-note" id="similarNote" hidden></p>
 
         <div class="trait-grid" id="guessTraits"></div>
 
-        <p class="confirm-prompt">Were you thinking of this character?</p>
+        <p class="confirm-prompt">Did I read your mind?</p>
         <div class="confirm-actions">
           <button type="button" class="btn btn-yes" id="btnConfirmYes">YES, CORRECT!</button>
-          <button type="button" class="btn btn-no" id="btnConfirmNo">NO, TRY AGAIN</button>
+          <button type="button" class="btn btn-no" id="btnConfirmNo">NO, KEEP THINKING</button>
         </div>
 
         <div class="utility-row">
@@ -126,33 +189,44 @@
         <h2 class="victory-title" id="wonCharacter">Pikachu</h2>
         <p class="victory-subtitle" id="wonStats">Guessed in 5 questions!</p>
 
+        <div class="runners-up-box" id="runnersUpBox" hidden>
+          <span class="runners-label">Other close possibilities considered:</span>
+          <div class="runners-chips" id="runnersChips"></div>
+        </div>
+
         <div class="history-box">
-          <h3>Your Answers</h3>
+          <h3>Inference Trace</h3>
           <ul class="history-list" id="wonHistoryList"></ul>
         </div>
 
-        <button type="button" class="btn btn-primary btn-lg" id="btnPlayAgainWon">
-          Play Again
-        </button>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="btnPlayAgainWon">
+            Play Again
+          </button>
+          <button type="button" class="btn btn-secondary" id="btnSwitchRealmWon">
+            Change Realm
+          </button>
+        </div>
       </div>
 
       <!-- NO MATCH SCREEN -->
       <div class="screen" id="screenNoMatch" hidden>
-        <div class="nomatch-icon" aria-hidden="true">🤔</div>
-        <h2 class="nomatch-title">No Matching Character Found</h2>
+        <div class="nomatch-icon" aria-hidden="true">🌌</div>
+        <h2 class="nomatch-title">Signal Lost in the Multiverse</h2>
         <p class="nomatch-subtitle">
-          None of the characters in the dataset match every answer given so far.
-          You can undo your last answer or start a fresh round!
+          No character in this dataset closely matches all the clues given so far.
+          Step back one answer or try another round!
         </p>
 
         <div class="history-box" id="noMatchHistoryWrap">
-          <h3>Answers Given</h3>
+          <h3>Clues Provided</h3>
           <ul class="history-list" id="noMatchHistoryList"></ul>
         </div>
 
         <div class="confirm-actions">
           <button type="button" class="btn btn-secondary" id="btnUndoNoMatch">← Undo Last Answer</button>
           <button type="button" class="btn btn-primary" id="btnPlayAgainNoMatch">Play Again</button>
+          <button type="button" class="btn btn-secondary" id="btnSwitchRealmNoMatch">Change Realm</button>
         </div>
       </div>
     </section>

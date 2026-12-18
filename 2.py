@@ -1,4 +1,4 @@
-"""Mind Guess — Akinator-style guessing game backed by Flask and Pandas."""
+"""Mind Guess — Multi-dataset Bayesian Akinator web app backed by Flask and Pandas."""
 
 from __future__ import annotations
 
@@ -25,16 +25,31 @@ def create_app(dataset_path: str | Path = DEFAULT_DATASET_PATH) -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html", summary=engine.dataset_summary())
+        datasets = engine.list_datasets()
+        summary = engine.dataset_summary()
+        return render_template("index.html", summary=summary, datasets=datasets)
 
     @app.get("/api/info")
     def dataset_info():
-        return jsonify(engine.dataset_summary())
+        dataset_name = request.args.get("dataset")
+        try:
+            return jsonify(engine.dataset_summary(dataset_name))
+        except KeyError as exc:
+            return jsonify({"error": str(exc)}), 404
+
+    @app.get("/api/datasets")
+    def list_datasets():
+        return jsonify({"datasets": engine.list_datasets()})
 
     @app.post("/api/start")
     def start_game():
-        state = engine.start_session()
-        return jsonify(state)
+        payload = request.get_json(silent=True) or {}
+        dataset_name = payload.get("dataset_name")
+        try:
+            state = engine.start_session(dataset_name=dataset_name)
+            return jsonify(state)
+        except KeyError as exc:
+            return jsonify({"error": str(exc)}), 404
 
     @app.post("/api/answer")
     def submit_answer():
@@ -81,55 +96,6 @@ def create_app(dataset_path: str | Path = DEFAULT_DATASET_PATH) -> Flask:
     return app
 
 
-def run_cli(dataset_path: str | Path = DEFAULT_DATASET_PATH) -> None:
-    """Interactive terminal mode using the same intelligent guessing engine."""
-    engine = MindGuessEngine(dataset_path)
-    print("\n=== WELCOME TO MIND GUESS! ===\n")
-
-    while True:
-        state = engine.start_session()
-        session_id = state["session_id"]
-
-        while True:
-            status = state["status"]
-            if status == "question":
-                q = state["question"]
-                print(f"\nQ{state['question_number']}: {q['prompt']}  [{state['remaining_count']} possibilities]")
-                while True:
-                    ans = input("[ YES / NO / UNDO ]: ").strip().lower()
-                    if ans in {"yes", "y", "no", "n"}:
-                        state = engine.submit_answer(session_id, ans)
-                        break
-                    if ans in {"undo", "back", "u"}:
-                        state = engine.undo(session_id)
-                        break
-                    print("Please enter 'yes' or 'no'.")
-            elif status == "guess":
-                guess = state["guess"]
-                print("\n🎯 I GUESSED IT!")
-                print(f"Your character is: {guess['name']}")
-                while True:
-                    confirm = input("Were you thinking of this character? [ YES / NO ]: ").strip().lower()
-                    if confirm in {"yes", "y"}:
-                        state = engine.confirm_guess(session_id, True)
-                        break
-                    if confirm in {"no", "n"}:
-                        state = engine.confirm_guess(session_id, False)
-                        break
-                    print("Please enter 'yes' or 'no'.")
-            elif status == "won":
-                print(f"\nAwesome! Guessed {state['guess']['name']} in {state['questions_asked']} questions!")
-                break
-            elif status == "no_match":
-                print("\nHmm, no matching character was found in the dataset!")
-                break
-
-        again = input("\nPlay again? [ YES / NO ]: ").strip().lower()
-        if again not in {"yes", "y"}:
-            print("Thanks for playing Mind Guess!")
-            break
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Mind Guess — Akinator-style guessing game")
     parser.add_argument("--cli", action="store_true", help="Run in terminal mode instead of the web UI")
@@ -138,7 +104,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.cli:
-        run_cli()
+        from terminal_game import run_terminal_game
+
+        raise SystemExit(run_terminal_game())
     else:
         flask_app = create_app()
         print(f"Starting Mind Guess web app at http://{args.host}:{args.port}")
