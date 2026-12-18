@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIND GUESS — Akinator Character Guessing Game</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <main class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🔮</span>
+        <span class="brand-name">MIND GUESS</span>
+      </div>
+      <div class="dataset-pill">
+        <span>{{ summary.total_characters }} Characters</span>
+        <span class="dot">•</span>
+        <span>{{ summary.attribute_columns|length }} Attributes</span>
+      </div>
+    </header>
+
+    <section class="stage-card" id="stageCard">
+      <!-- WELCOME SCREEN -->
+      <div class="screen active" id="screenWelcome">
+        <div class="oracle-emblem" aria-hidden="true">
+          <div class="oracle-ring"></div>
+          <div class="oracle-core">
+            <svg viewBox="0 0 64 64" width="56" height="56" fill="none">
+              <circle cx="32" cy="30" r="18" stroke="url(#goldGrad)" stroke-width="2.5" />
+              <path d="M22 28c2-5 7-8 12-7 4 .7 7 3.7 8 7.5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.85" />
+              <path d="M20 50h24M25 46h14" stroke="url(#goldGrad)" stroke-width="2.5" stroke-linecap="round" />
+              <circle cx="32" cy="30" r="4" fill="url(#goldGrad)" />
+              <defs>
+                <linearGradient id="goldGrad" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FDE68A" />
+                  <stop offset="1" stop-color="#F59E0B" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+        </div>
+
+        <p class="eyebrow">WELCOME TO</p>
+        <h1 class="hero-title">MIND GUESS</h1>
+        <p class="hero-subtitle">
+          Think of any character from the database. Answer a few quick Yes or No questions,
+          and watch the oracle narrow down your mind!
+        </p>
+
+        <div class="feature-chips">
+          <span class="chip">Smart Entropy Selection</span>
+          <span class="chip">Dynamic Elimination</span>
+          <span class="chip">Excel Powered</span>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-lg" id="btnStart">
+          <span>Start Game</span>
+          <span class="btn-arrow">→</span>
+        </button>
+      </div>
+
+      <!-- QUESTION SCREEN -->
+      <div class="screen" id="screenQuestion" hidden>
+        <div class="progress-block">
+          <div class="progress-meta">
+            <span class="q-badge" id="qNumberBadge">Question 1</span>
+            <span class="remaining-badge" id="remainingBadge">30 possibilities</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <div class="question-center" id="questionCenter">
+          <span class="attribute-pill" id="attributePill">Attribute</span>
+          <h2 class="question-text" id="questionText">Is your character Human?</h2>
+        </div>
+
+        <div class="answer-actions">
+          <button type="button" class="btn btn-yes" id="btnYes">
+            <span class="key-hint">Y</span>
+            <span>YES</span>
+          </button>
+          <button type="button" class="btn btn-no" id="btnNo">
+            <span class="key-hint">N</span>
+            <span>NO</span>
+          </button>
+        </div>
+
+        <div class="utility-row">
+          <button type="button" class="btn-ghost" id="btnUndoQuestion" disabled>← Undo</button>
+          <button type="button" class="btn-ghost" id="btnRestartFromQ">Restart</button>
+        </div>
+      </div>
+
+      <!-- PREDICTION SCREEN -->
+      <div class="screen" id="screenGuess" hidden>
+        <div class="guess-banner">🎯 I GUESSED IT!</div>
+        <p class="guess-label">Your character is:</p>
+        <h2 class="guess-name" id="guessName">Pikachu</h2>
+        <p class="similar-note" id="similarNote" hidden></p>
+
+        <div class="trait-grid" id="guessTraits"></div>
+
+        <p class="confirm-prompt">Were you thinking of this character?</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-yes" id="btnConfirmYes">YES, CORRECT!</button>
+          <button type="button" class="btn btn-no" id="btnConfirmNo">NO, TRY AGAIN</button>
+        </div>
+
+        <div class="utility-row">
+          <button type="button" class="btn-ghost" id="btnUndoGuess">← Go Back</button>
+        </div>
+      </div>
+
+      <!-- VICTORY SCREEN -->
+      <div class="screen" id="screenWon" hidden>
+        <div class="victory-badge">✨ MIND READ COMPLETE</div>
+        <h2 class="victory-title" id="wonCharacter">Pikachu</h2>
+        <p class="victory-subtitle" id="wonStats">Guessed in 5 questions!</p>
+
+        <div class="history-box">
+          <h3>Your Answers</h3>
+          <ul class="history-list" id="wonHistoryList"></ul>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-lg" id="btnPlayAgainWon">
+          Play Again
+        </button>
+      </div>
+
+      <!-- NO MATCH SCREEN -->
+      <div class="screen" id="screenNoMatch" hidden>
+        <div class="nomatch-icon" aria-hidden="true">🤔</div>
+        <h2 class="nomatch-title">No Matching Character Found</h2>
+        <p class="nomatch-subtitle">
+          None of the characters in the dataset match every answer given so far.
+          You can undo your last answer or start a fresh round!
+        </p>
+
+        <div class="history-box" id="noMatchHistoryWrap">
+          <h3>Answers Given</h3>
+          <ul class="history-list" id="noMatchHistoryList"></ul>
+        </div>
+
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-secondary" id="btnUndoNoMatch">← Undo Last Answer</button>
+          <button type="button" class="btn btn-primary" id="btnPlayAgainNoMatch">Play Again</button>
+        </div>
+      </div>
+    </section>
+
+    <p class="error-toast" id="errorToast" role="alert" hidden></p>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
